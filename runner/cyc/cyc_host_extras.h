@@ -78,6 +78,15 @@ typedef struct {
     const char *help;         /* one line for the usage */
 } CycHostOption;
 
+/* One medium the game has inserted beside the boot image: another cartridge of
+ * the same shape, a disc, a disk. The launcher lists them, gives each its own
+ * browse slot, and boots whichever the player selects; the game keeps its own
+ * list too, because features like a live re-skin walk them. */
+typedef struct CycHostMedia {
+    const char *path;    /* the image file; borrowed for the launcher call */
+    const char *label;   /* "Sonic The Hedgehog", or NULL to show the path */
+} CycHostMedia;
+
 typedef struct CycHostExtras {
     void *ctx;
     const uint32_t *(*present)(void *ctx, int *width, int *height);
@@ -145,6 +154,16 @@ typedef struct CycHostExtras {
      * a second thread while it presents those pictures, so they stay evenly
      * spaced even when a frame takes most of its time to emulate. */
     bool present_from_snapshot;
+    /* ---- inserted media (appended additively) --------------------------
+     * The images the game has inserted beside the boot one, in the order its
+     * own features walk them (a cartridge rack, a re-skin donor list). NULL/0 -
+     * every game that inserts nothing - leaves the launcher exactly as it is
+     * today. With two or more the launcher lists them, gives each entry a
+     * browse slot, and Play boots the selected one: the chosen path arrives as
+     * the launch argument, so the game boots that image directly. Borrowed;
+     * must outlive the launcher call. */
+    const CycHostMedia *media;
+    size_t media_count;
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);

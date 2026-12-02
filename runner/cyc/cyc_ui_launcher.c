@@ -40,6 +40,12 @@ void cyc_ui_net_returned(const char *why){s_net_returned=1;snprintf(s_net_error,
  * kNesPadButtons: Up Down Left Right A B Start Select) -> cyc_input.h's. */
 static const int SPEC_TO_CYC[8] = { 4, 5, 6, 7, 0, 1, 3, 2 };
 
+/* How many inserted media the launcher is handed (cyc_host_extras.h media); a
+ * game that wants deeper racks raises it from its build. */
+#ifndef CYC_LAUNCHER_MEDIA_MAX
+#define CYC_LAUNCHER_MEDIA_MAX 8
+#endif
+
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(RECOMP_LAUNCHER_PAD_BUTTON(3) == CYC_PAD_BUTTON(3), "pad encoding");
 _Static_assert(RECOMP_LAUNCHER_PAD_AXIS(5, 1) == CYC_PAD_AXIS(5, 1), "pad encoding");
@@ -372,6 +378,30 @@ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycH
 #ifdef RECOMP_LAUNCHER_HAS_PRESERVE_SDL
     recomp_launcher_set_preserve_sdl(1);
 #endif
+    /* The game's inserted media, as the launcher's roster: each entry gets a
+     * slot with its own browse button and Play boots the selected one. This is
+     * the multi-image path recomp-ui already runs for a multi-disc title, fed
+     * the game's own list and labels; with fewer than two entries it is not
+     * set at all, so a build that inserts nothing sees the usual card. */
+    static RecompLauncherCDisc s_media[CYC_LAUNCHER_MEDIA_MAX];
+    static char s_media_labels[CYC_LAUNCHER_MEDIA_MAX][96];
+    if (extras && extras->media && extras->media_count > 1) {
+        int n = 0;
+        for (size_t i = 0; i < extras->media_count && n < CYC_LAUNCHER_MEDIA_MAX; i++) {
+            const CycHostMedia *media = &extras->media[i];
+            if (!media->path || !media->path[0]) continue;
+            s_media[n].number = n + 1;
+            snprintf(s_media_labels[n], sizeof s_media_labels[n], "%s",
+                     media->label && media->label[0] ? media->label : media->path);
+            s_media[n].label = s_media_labels[n];
+            s_media[n].path = media->path;
+            n++;
+        }
+        if (n > 1) {
+            gi.discs = s_media;
+            gi.num_discs = n;
+        }
+    }
     out_rom[0] = 0;
     cyc_diagnostics_note("entering launcher");
     int act = recomp_launcher_run_window(title, &io, &gi, base ? base : ".",
