@@ -1083,6 +1083,41 @@ bool cyc_game_image_accepted(uint32_t prg_hash) {
     return false;
 }
 
+/* The FNV-1a over an image file's PRG bytes, the value cyc_prg_hash() reports
+ * for the loaded image (hw_machine.c hashes it the same way). */
+static bool media_prg_hash(const char *path, uint32_t *out)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    uint8_t header[16];
+    bool ok = fread(header, 1, sizeof header, f) == sizeof header && !memcmp(header, "NES\x1a", 4);
+    size_t prg = ok ? (size_t)header[4] * 16384u : 0;
+    uint8_t *buf = (ok && prg) ? (uint8_t *)malloc(prg) : NULL;
+    ok = buf && fread(buf, 1, prg, f) == prg;
+    fclose(f);
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; ok && i < prg; i++) hash = (hash ^ buf[i]) * 16777619u;
+    free(buf);
+    if (ok) *out = hash;
+    return ok;
+}
+
+/* An image the game listed as inserted (cyc_host_extras.h media) is acceptable
+ * even when this build compiled another one: the game declared it, and the
+ * machine runs it on the cycle interpreter exactly as a mid-run swap does. The
+ * check is the hash, so a player browsing to an unrelated file is still
+ * refused. */
+static bool roster_image_accepted(uint32_t prg_hash)
+{
+    const CycHostExtras *x = cyc_session_extras();
+    if (!x || !x->media) return false;
+    for (size_t i = 0; i < x->media_count; i++) {
+        uint32_t hash = 0;
+        if (x->media[i].path && media_prg_hash(x->media[i].path, &hash) && hash == prg_hash) return true;
+    }
+    return false;
+}
+
 #ifdef CYC_ORACLE
 int main(int argc, char **argv) {
 #else
@@ -1524,7 +1559,7 @@ session_restart:
      * The title can declare other PRG identities for interpreter execution. */
     const bool image_accepted = cyc_native_program_name &&
         cyc_prg_hash() != cyc_native_prg_hash &&
-        cyc_game_image_accepted(cyc_prg_hash());
+        (cyc_game_image_accepted(cyc_prg_hash()) || roster_image_accepted(cyc_prg_hash()));
     if (!image_accepted && cyc_native_program_name && !nes_cart_identity_compatible_region(&cart_info, cyc_native_cart_hash,
                                                                      identity_region == CYC_REGION_PAL)) {
         cyc_diagnostics_error("Cartridge metadata differs from the compiled program; regenerate native code\n");
